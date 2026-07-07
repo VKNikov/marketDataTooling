@@ -26,7 +26,7 @@ def calculate_sharpe_ratio(
     Returns:
         Sharpe Ratio
     """
-    returns = prices.pct_change().dropna()
+    returns = prices.pct_change(fill_method=None).dropna()
     
     if len(returns) == 0:
         raise ValueError("Not enough data to calculate returns")
@@ -76,7 +76,7 @@ def calculate_sortino_ratio(
     Returns:
         Sortino Ratio
     """
-    returns = prices.pct_change().dropna()
+    returns = prices.pct_change(fill_method=None).dropna()
     
     if len(returns) == 0:
         raise ValueError("Not enough data to calculate returns")
@@ -88,8 +88,10 @@ def calculate_sortino_ratio(
     downside_returns = returns[returns < target_return]
     
     if len(downside_returns) == 0:
-        # No negative returns — return 0 instead of inf for JSON safety
-        return 0.0
+        # No negative returns at all — Sortino is mathematically +infinity.
+        # Return a large finite value so the JSON wire format stays safe and
+        # the UI can render it as "exceptional".
+        return 99.0
     
     # Downside deviation
     downside_dev = downside_returns.std()
@@ -123,7 +125,7 @@ def get_sharpe_interpretation(sharpe: float) -> dict:
     elif sharpe < 1:
         category = "Low"
         rating = "Below Average"
-        description = "Not enough compensation for risk taken"
+        description = "Not enough compensation for risk taken — below the 'decent' benchmark"
     elif sharpe < 2:
         category = "Good"
         rating = "Average to Good"
@@ -139,7 +141,8 @@ def get_sharpe_interpretation(sharpe: float) -> dict:
     
     return {
         "sharpe_ratio": float(sharpe) if isinstance(sharpe, (int, float)) else sharpe,
-        "category": str(category),
+        "category": str(category),       # backward-compat (consumed by main.py)
+        "label": str(category),          # canonical contract (tests + tooltips)
         "rating": str(rating),
         "description": str(description)
     }

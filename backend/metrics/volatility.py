@@ -23,7 +23,7 @@ def calculate_volatility(
         Annualized volatility (standard deviation)
     """
     # Calculate daily returns
-    returns = prices.pct_change().dropna()
+    returns = prices.pct_change(fill_method=None).dropna()
     
     if len(returns) == 0:
         raise ValueError("Not enough data to calculate returns")
@@ -56,7 +56,7 @@ def calculate_rolling_volatility(
     Returns:
         Series of rolling volatility values
     """
-    returns = prices.pct_change()
+    returns = prices.pct_change(fill_method=None)
     rolling_vol = returns.rolling(window=window).std()
     
     if annualize:
@@ -89,19 +89,16 @@ def get_volatility_interpretation(volatility: float) -> dict:
         category = "High"
         risk = "Aggressive"
         description = "Typical for crypto or growth stocks"
-    elif vol_pct < 100:
-        category = "Very High"
-        risk = "Speculative"
-        description = "Extreme volatility, high risk"
     else:
         category = "Extreme"
-        risk = "Highly Speculative"
-        description = "Unprecedented volatility levels"
+        risk = "Speculative"
+        description = "Unprecedented volatility levels — high risk"
     
     return {
         "volatility": float(volatility),
         "volatility_pct": float(vol_pct),
-        "category": str(category),
+        "category": str(category),       # consumed by frontend (App.tsx)
+        "label": str(category),          # canonical API contract (tests + tooltips)
         "risk_level": str(risk),
         "description": str(description)
     }

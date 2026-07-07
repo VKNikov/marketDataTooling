@@ -76,7 +76,7 @@ def _stats_block(values: pd.Series, trading_days: int = 252, risk_free_rate: flo
         )
 
     # Returns for risk metrics — use simple returns on the value series itself
-    rets = values.pct_change().dropna()
+    rets = values.pct_change(fill_method=None).dropna()
     if len(rets) < 2:
         sharpe = sortino = vol = 0.0
         dd_info = {"max_drawdown_pct": 0.0}

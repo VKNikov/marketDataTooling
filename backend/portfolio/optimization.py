@@ -99,7 +99,7 @@ def prepare_returns_matrix(
         )
 
     # Daily returns
-    returns = aligned.pct_change().dropna()
+    returns = aligned.pct_change(fill_method=None).dropna()
 
     # Replace inf with NaN, then drop any rows that became NaN
     returns = returns.replace([np.inf, -np.inf], np.nan).dropna()

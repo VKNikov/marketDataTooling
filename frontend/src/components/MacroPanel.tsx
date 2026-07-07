@@ -21,6 +21,8 @@ import {
   YieldCurveResponse,
 } from '../api/api';
 import { MetricInfo } from './tooltips';
+import BuffettIndicatorSection from './BuffettIndicatorSection';
+import EquityYieldSection from './EquityYieldSection';
 import {
   Activity,
   TrendingUp,
@@ -397,6 +399,12 @@ export default function MacroPanel({
           </div>
         </div>
       )}
+
+      {/* Buffett Indicator Section (Phase 11) */}
+      <BuffettIndicatorSection />
+
+      {/* Equity Earnings Yield Section (Session 36) — companion to Buffett */}
+      <EquityYieldSection defaultPeriod="20y" />
 
       {/* Indicator Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

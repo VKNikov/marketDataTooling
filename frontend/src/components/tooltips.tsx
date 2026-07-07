@@ -1,4 +1,5 @@
-/**
+﻿/*
+*
  * Centralised glossary + tooltip helpers.
  *
  * One source of truth for metric explanations and option descriptions so:
@@ -221,6 +222,12 @@ export const METRIC_EXPLANATIONS = {
   high_correlation_pair:
     "Assets with correlation > 0.7 — they essentially move as one. Owning both gives you almost no diversification; you might as well pick one and own more of it. Common offenders: BTC/ETH (0.7+), all major tech stocks (>0.8), all S&P 500 sectors during stress (>0.9).",
 
+  rolling_correlation:
+    "Pearson ρ between two assets' daily returns, computed over a sliding window (default 30 days). Plots the correlation as a time series so you can see when two assets decouple (ρ→0, good for diversification) or suddenly move together (ρ→+1, classic risk-on/off shift). Watch for sign changes (regime changes) — they often mark market turning points. Use the window selector: short windows (30d) catch regime shifts early but are noisy; long windows (180d) smooth noise but lag real shifts by months.",
+
+  risk_parity:
+    "Risk parity allocates capital so that each asset contributes the SAME fraction of total portfolio risk (1/N). The naive alternative (1/N dollar weights) gives the same money to a low-vol and a high-vol asset — so the high-vol asset dominates the total risk of the portfolio. Risk parity fixes this by weight ∝ 1/σ (inverse-vol, the simple form) or by iterative optimisation (ERC) where each asset's risk contribution is forced to ≈ 1/N. The ERC-full method also accounts for correlation: if two assets tend to crash together, each gets less weight than its raw vol would suggest, since their risks overlap.",
+
   low_correlation_pair:
     "Assets with correlation < 0.3 — the diversification workhorses. Adding one to a portfolio of the other reduces total risk more than its weight would suggest. Best long-term hedges against equities: gold (GLD), Treasuries (TLT), and uncorrelated strategies. Crypto pairs can also be uncorrelated to each other across different narratives (BTC vs alt-coin utility tokens).",
 
@@ -243,6 +250,153 @@ export const METRIC_EXPLANATIONS = {
     '2y':  "2 years — captures both bull and bear phases for most assets. Default here. Balances recency vs statistical reliability.",
     '5y':  "5 years — smooths out short-term noise significantly. Good for: long-term trend analysis, regime comparisons. Sharpe over 5y is highly reliable.",
   },
+  
+  // === BTC Cycles tab (Step 2 MVP) ===
+  fear_greed_today:
+    "Today's Fear & Greed Index value (0 = Extreme Fear, 100 = Extreme Greed). Daily snapshot from alternative.me — historically, sustained Extreme Fear (under 25) is a strong buy zone, while sustained Extreme Greed (above 75) is a strong sell signal.",
+
+  fear_greed_30d:
+    "30-day rolling average of the Fear & Greed Index. Smooths out daily noise. Useful for seeing whether we're in a sustained fear regime (typically a slow-burn buying window) or sustained greed (often late-cycle).",
+
+  fear_greed_history:
+    "Daily Fear & Greed values plotted over the last 6 months. Helps spot regime shifts: a move from Fear to Greed over weeks often coincides with strong rallies; a rapid drop from Greed to Fear often precedes corrections.",
+
+  btc_risk_summary:
+    "Synthesised 0–100 risk score that combines Mayer Multiple, 200-week MA distance, Pi Cycle proximity and a small phase adjustment. 0 = deep value, 100 = euphoria. It's a heuristic, not a guarantee — use it as one signal among many.",
+
+  btc_cycle_phase:
+    "Where we are in Bitcoin's roughly 4-year halving cycle. Early Bull (0–365 days post-halving) has historically been a recovery phase; Late Bull / Euphoria (730–1095 days) has historically been where cycle tops form; Bear Market (1095–1460 days) is the drawdown window.",
+
+  btc_cycle_progress:
+    "Percentage of the ~4-year cycle completed since the last halving. Computed live using the block height from mempool.space — when you reach the 100% mark, you're roughly at the next halving (~Apr 2028).",
+
+  btc_risk_components:
+    "The four ingredients of the cycle risk score. Mayer Multiple (price vs 200d MA), 200-week MA (long-term floor), Pi Cycle (short MA vs 2× long MA — historical top signal), and a small phase adjustment based on days-since-halving. Each is scored 0–100 then averaged.",
+
+  // === BTC Cycles tab — Cycle Risk (Step 3) ===
+  btc_risk_overview:
+    "Six indicators in one panel: Mayer Multiple (short-term), 200-week MA (long-term floor), Pi Cycle Top proximity (historical top signal), distance from all-time-high, all-time-low, and three windows of realised volatility. Together they show whether BTC is cheap, expensive, or somewhere in between — without needing a paid Glassnode subscription.",
+
+  mayer_multiple:
+    "Mayer Multiple = BTC price divided by its 200-day moving average. A classic short-term cycle indicator. < 0.8 is historically deep value (buy zone), 0.8–1.5 is mid-cycle, 1.5–2.4 is euphoric, > 2.4 has previously marked cycle tops. Best used with other signals — it can stay overbought for months.",
+
+  ma_200w:
+    "The 200-week moving average — Bitcoin’s ‘floor’. Computed by resampling daily closes to weekly, then taking a 200-week rolling average. BTC has tested this level only a handful of times since 2013 — each was a multi-year bottom. Distance > 0 = trading above the floor; < 0 = trading below (rare, often a strong buy signal).",
+
+  pi_cycle_top:
+    "Pi Cycle Top: when the 111-day moving average crosses above 2× the 350-day moving average, it has historically marked the 1–2 week top of a Bitcoin bull cycle (2013, 2017, 2021). ‘Proximity’ measures how close 111DMA is to the 2×350DMA level — small values mean the cross is imminent or has just happened.",
+
+  distance_from_ath:
+    "How far below the all-time-high BTC currently trades, expressed as a percentage (negative). Useful context: BTC often bottoms 50–85% below ATH. This number alone isn’t a buy or sell signal — but extreme drawdowns (>70%) typically correspond with cycle bottoms.",
+
+  distance_from_atl:
+    "How far above the all-time-low BTC trades, as a percentage (positive). Helps frame where we are in the multi-year range. Gains of 100×–1000× from ATL are common over a full Bitcoin cycle, but mid-cycle corrections are 50%+ from local highs.",
+
+  realized_volatility:
+    "Annualised standard deviation of daily BTC returns, computed over three rolling windows. 30d captures the current regime (panics and rallies), 90d smooths out single-event shocks, 365d reflects the longer cycle. Reading: if 30d is high while 365d is steady, the current regime is unusually volatile.",
+// === BTC Cycles tab — Network & Dominance (Step 4) ===
+  network_health_overview:
+    "Bitcoin’s on-chain network health, sourced free from blockchain.com. Hash rate (security), difficulty (mining competition), and miner revenue (sell pressure proxy). Together they tell you whether miners are confident (rising hash) or capitulating (falling hash).",
+
+  hash_rate:
+    "Estimated total hash power securing the Bitcoin network, in TH/s (tera-hashes per second). Multiplied by 1 million gives EH/s. Rising hash rate = more miners competing = stronger network security. Sharp drops often coincide with miner capitulation (price below mining cost).",
+
+  difficulty:
+    "How hard it is to mine a new Bitcoin block. Auto-adjusts every ~2,016 blocks (~2 weeks) so blocks come in every 10 min on average. Halvings cut block rewards in half, then difficulty rises to compensate. Big upward jumps reflect more hash power joining the network.",
+
+  miners_revenue:
+    "Daily USD revenue to all Bitcoin miners combined — block subsidy (currently 3.125 BTC per block × 144 blocks/day = 450 BTC) plus transaction fees. Spikes often coincide with bull runs (high fees from on-chain demand). Persistent drops can signal miner stress.",
+
+  market_dominance_overview:
+    "Bitcoin’s share of the total cryptocurrency market cap, plus a breakdown of major altcoins and stablecoins. From CoinGecko’s free /global snapshot (cached 30 min). Useful for spotting regime changes: rising BTC dom = risk-off (capital rotating into Bitcoin), falling = alt-season.",
+
+  btc_dominance:
+    "Bitcoin’s percentage share of the total crypto market cap. Historically moves in cycles: rises during bear markets (capital flees to BTC), falls during alt-seasons (capital rotates to alts). Currently 55–60% is mid-cycle territory; below 40% has marked prior cycle tops.",
+
+  eth_dominance:
+    "Ethereum’s share of total crypto market cap. Ethereum is the second-largest crypto asset and tends to lead ‘smart contract platform’ narrative. ETH dominance typically rises during DeFi/NFT cycles and falls when alternative L1s (Solana, etc.) gain narrative share.",
+
+  stablecoin_dominance:
+    "Combined USDT + USDC (and other major stablecoins) market-cap share. Rising stablecoin dominance = ‘dry powder’ waiting on the sidelines — historically a bullish forward signal, since stablecoins are the on-ramp for new crypto purchases.",
+
+  total_market_cap:
+    "Sum of market caps of all cryptocurrencies. A clean measure of how much capital is parked in crypto overall. Used as the denominator for all dominance percentages.",
+
+  altcoin_breakdown:
+    "The top 10 altcoins by market-cap share (excluding BTC, ETH and stablecoins). Lets you see which specific projects are capturing market share. Useful for spotting rotations into specific narratives (e.g., AI tokens, RWA, L2s).",
+
+  btc_dominance_history:
+    "Daily BTC / ETH / stablecoin / alts dominance series, derived from yfinance price history × current circulating supply (single CoinGecko /coins/markets call, cached 24h). Four lines stacked so you can visually compare shifts: orange = BTC, blue = ETH, green = stablecoins, dashed-slate = alts. Top‑N defaults to 20 (~92% coverage). Use this to spot dominancy fractal levels — recurring support/resistance zones where dominance turns — and to time alt-season rotations (BTC.D falling while ETH.D / alts rise). Absolute % differs from CoinMarketCap because the proxy sums top‑20 market caps rather than all 8000+ micro‑caps, but trends and key levels are accurate.",
+
+  // === Phase 10: Multi-Asset Cycles ===
+  cycles_overview:
+    "Multi-asset Cycle Analyzer — applies cycle-phase mapping, DTW pattern matching, and FFT-based dominant-cycle detection to any yfinance-supported ticker (BTC, SPY, GC=F, TLT, QQQ, IWM, ETH-USD). For BTC-specific deep dives (onchain, halving position, dominance, fear & greed), use the dedicated 'BTC Cycles' tab.",
+
+  cycles_asset:
+    "Pick a pre-defined asset (BTC-USD, ^GSPC, GC=F, QQQ, IWM, TLT, ETH-USD, SPY) or select 'Custom' to type a free-form yfinance ticker. Common aliases are normalised: 'BTC' → 'BTC-USD', 'SPX' → '^GSPC', 'GOLD' → 'GC=F'. Custom tickers work for any yfinance-supported symbol — historical depth depends on what Yahoo has for that ticker.",
+
+  cycles_period:
+    "How much price history to use. 2y / 5y / 10y / 20y / max. Longer windows give more cycle statistics but the DTW pattern search slows down (3000-7000 candidates scanned). For presidential-cycle analysis 10y is a sensible default (covers ≥2 full 4-year cycles).",
+
+  cycles_presidential_overlay:
+    "Maps each trading day of the chosen ticker to a 1-4 Presidential cycle year using election/inauguration dates from 1928 onward (Year 1 = post-election, Year 4 = election year). The four KPI tiles show avg return / vol / max DD per cycle year across the available history; the line chart shows a quarterly-compounded ribbon of those averages so you can see the 'shape' of an average cycle. Event-coloured zones underneath indicate which calendar year each bar belongs to, and dashed vertical lines mark election / inauguration days. For US equity indexes (^GSPC, SPY, QQQ, IWM, DJI) the per-cycle-year stats apply cleanly; for crypto/commodities the shading is still a useful visual anchor but the historical averages over 4-year cycles are less meaningful.",
+
+  cycles_phase_ribbon:
+    "Quarterly-compounded price ribbon built from each cycle-year's average annual return. Visualises the 'shape' of an average Presidential cycle: a Year 3 (pre-election) with high avg return grows faster than a Year 2 (mid-term) with low/negative avg return. Compare the current cycle's price against this ribbon to spot whether the asset is tracking its historical year-on-year pattern or diverging.",
+
+  cycles_pattern_finder:
+    "DTW-based fractal search. Pick a template window (start, end dates) — the backend slides a same-length window across the symbol's full history, z-scores both, ranks candidates by Pearson correlation (cheap), then DTW-re-scores the top 250. Returns the top N matches with their forward-30d return so you can see what the market typically did after a similar pattern. Useful for answering 'the last time it looked like this, what happened next?'. Distance 0 = identical; < 0.5 = strong match; > 3.0 = weak.",
+
+  cycles_pattern_search_period:
+    "How far back the search scans. 5y/10y/20y/max. Longer windows improve statistical significance of 'after this pattern, X usually happens' but slow the search (each candidate gets a DTW pass). 10y is a balanced default. max uses everything yfinance has (BTC since 2014, S&P since 1928).",
+
+  cycles_pattern_distance:
+    "Distance metric. 'DTW' (default) is Dynamic Time Warping — flexible to time distortions (a slow 90-day pattern aligns to a fast 90-day pattern correctly). 'Pearson' is fast but strict — only finds windows that move at the same tempo. Use Pearson for an exploratory pass over a long window; use DTW for final ranking.",
+
+  cycles_dominant:
+    "FFT-based spectral decomposition of log-prices on the chosen ticker. Returns up to 8 dominant cycle periods (in trading days) plus share of total cycle power. Background-coloured bars group cycles into named buckets: lunar (≤35 d), annual seasonal, Kitchin (1000 d / 3.3 yr), halving/Presidential (1461 d), Juglar (2300 d / 9.2 yr). The Phase 10D polish replaces the original 5-tap boxcar PSD smoother with a Gaussian kernel (default σ=2, 17-tap width) — Gaussian side-lobes vanish monotonically, so peak identification no longer suffers from rectangular-kernel spectral leakage. The 'Power spectrum' line chart overlays raw and σ-smoothed curves so you can see the isolation effect. Note: with only 5–10 years of data the FFT resolution may still mis-tag near-periods (e.g. 1217 d flagged instead of true 1460 d halving because of bin-alignment) — that's a fundamental N×d-f limit, not a smoothing artefact.",
+
+  cycles_cross_correlation:
+    "Pairwise N x N correlation matrix across the 8-asset universe (BTC-USD, ETH-USD, ^GSPC, SPY, QQQ, IWM, GC=F, TLT) computed by default on DAILY LOG RETURNS over a 2y window. The matrix uses log returns rather than raw prices because that's the standard input for portfolio-risk analysis (Markowitz / Black-Litterman expected covariance). The colour scale runs red (negative co-movement) → slate (uncorrelated) → cyan (positive co-movement); diagonal cells are always 1.0. The 'Tightest coupling' list shows the 3 most positively-correlated pairs (move together the most); the 'Best diversifier' list shows the 3 least-correlated pairs (best to combine for risk reduction). Common reads: BTC × ETH ~0.7-0.85 (tight crypto coupling), BTC × TLT ~0 (BTC decorrelated from bonds → strong diversifier), SPY × TLT ranges widely depending on the rate regime. Switch between 1y / 2y / 5y to see how regime shifts change pair correlations — e.g. SPY × TLT flips sign in inflation surprises.",
+
+  cycles_macro_overlay:
+    "Same macro overlay as the BTC tab but for any yfinance ticker. Combines the chosen asset's monthly price returns with three FRED macro indicators (CPI inflation, Federal Funds Rate, Trade-Weighted USD Index) on a common monthly time axis. Surfaces a regime verdict (Fed stance + inflation regime + dollar regime) and Pearson correlations of monthly returns over 3 windows (3M / 12M / full-period). For SPY/GC=F/TLT this answers 'given the macro backdrop, is this asset moving with or against the tide of liquidity?'. Correlation labels still say 'asset_vs_X' inside the JSON but the math is on your selected ticker.",
+
+  cycles_macro_regime:
+    "Three-axis score from inflation regime + Fed stance + dollar regime. Verdict categories: 'tailwind' (e.g. Fed cutting, CPI elevated→cooling, USD weakening → favourable for risk), 'headwind' (Fed hiking + USD rallying + inflation hot → unfavourable), or 'mixed'. Calibrated against BTC historically but the same logic applies to SPY, GC=F, TLT — easing + weak USD has generally been positive for crypto, gold, and growth stocks alike; tightening has been negative.",
+
+  cycles_macro_chart:
+    "Dual-axis chart: chosen asset's price on the left axis (cyan), a macro indicator (CPI level / Fed Funds rate / Trade-Weighted USD) on the right axis (purple). Look for visual divergences — e.g. asset flat while Fed Funds drops = bullish; asset flat while DXY rallies = bearish. Macro series are resampled to month-end to match the asset's monthly closes.",
+
+  cycles_macro_correlations:
+    "Pearson correlation between monthly percentage returns of the asset and the macro series, computed over three rolling windows: 3M (very short, noisy — often null because too few data points), 12M (one year, good balance), full (entire overlap with the macro series — most statistically robust but reflects the entire history). -1 = perfect inverse, 0 = uncorrelated, +1 = moves together. For Bitcoin vs DXY these are usually mildly negative (-0.2 to -0.5 over the full sample); for gold vs CPI around zero (gold is an inflation hedge but the relationship is noisy).",
+
+  buffett_indicator_overview:
+    "The Buffett Indicator = US total equity market cap (FRED NCBEILQ027S \u2014 Fed Z.1 Nonfinancial Corporate Business; Corporate Equities; Liability, Level) divided by US GDP (FRED GDP, Real Gross Domestic Product) \xD7 100. Buffett\u2019s own framing (Fortune 2001, Carol Loomis interview): \u2018the ratio of the market cap of all publicly traded stocks in a country to that country\u2019s GDP is probably the best single measure of where valuations stand at any given moment.\u2019 7-bucket regime classifier (deep_value \u2264 50%, undervalued 50-75%, fair_value_low 75-100%, fair_value_high 100-125%, modestly_overvalued 125-150%, significantly_overvalued 150-200%, extreme_overvalued \u2265 200%) calibrated to Advisor Perspectives\u2019s long-run distribution. The chart shows quarterly history for the chosen lookback (5y/10y/20y/max) plus percentile rank against the full FRED history (1945-Q4 onward). Note on units: FRED NCBEILQ027S is published in USD Millions and we convert to USD Billions internally so the chart values match what public trackers (Advisor Perspectives, Longview, GuruFocus) publish. Caveats: (1) only the non-financial corporate sector is captured (no foreign-listed shares), but the bias is small for US-listed-equity tracking; (2) the indicator is LEVEL-based not REAL (we use nominal GDP), so high readings partly reflect inflation \u2014 but that\u2019s also how the public trackers present it; (3) the indicator is RANK-coherent, not level-coherent \u2014 levels near 200% now vs 60% in 2009 should be compared across regime buckets rather than raw deltas.",
+
+  btc_cycle_phase_detection:
+    "Multi-signal logic. Phase is decided by price action first, calendar second: (1) drawdown >30% from post-halving local high + compressed 30d volatility (<50%) → accumulation; (2) drawdown >20% → bear market; (3) within 10% of local high AND 730–1095 days post-halving → late-bull euphoria; etc. The pure-calendar days-only path is only used as a fallback when price data is too short. This matches the actual 4-year Bitcoin cycle (bull ~3 years, bear ~1 year).",
+btc_backtest_overview:
+    "Replays our 4 cycle indicators on the 2017 and 2021 bull cycles (2013 is out of data range — yfinance BTC-USD starts Sep 2014). For each cycle we report what Mayer Multiple, 200-week MA, Pi Cycle proximity, and our multi-signal phase would have said 90/30/0 days before the ATH peak and 90/30/0 days around the cycle trough. Useful sanity check: bottom signals are reliable (we correctly flagged 2018 and 2022 troughs as accumulation/bear-market), but top signals are noisier (the 2021 peak fired only 1/4 heated indicators). Do not rely on the framework alone to time tops; use position sizing instead.",
+
+  // === BTC Macro Overlay (Phase 8) ===
+  btc_macro_overview:
+    "Pulls the macro backdrop behind Bitcoin’s price cycle. Combines BTC with three FRED macro indicators (CPI inflation, Federal Funds Rate, Trade-Weighted USD Index) on a common monthly time axis. Surfaces a regime verdict (Fed stance + inflation regime + dollar regime) and Pearson correlations of monthly returns over 3 windows (3M / 12M / full-period). This is the open-data analogue of IntoTheCryptoverse’s macro overlay — it answers ‘given the macro backdrop, is BTC fighting tailwinds or headwinds right now?’",
+
+  cpi_macro:
+    "Consumer Price Index (FRED: CPIAUCSL) — a basket-of-goods inflation gauge. The YoY % change is what the market watches: above 3% is ‘elevated’, above 5% is ‘hot’. The Fed targets ~2% so anything persistently above that tends to delay rate cuts (bad for risk assets) and below it tends to enable cuts (good for risk assets).",
+
+  fedfunds_macro:
+    "Effective Federal Funds Rate (FRED: FEDFUNDS) — the overnight rate US banks charge each other, set by the FOMC. This is the ‘price of money’ that drives everything from mortgages to credit conditions. Changes ripple through risk assets within months. Cutting cycles have historically been bullish for BTC; hiking cycles have been neutral-to-bearish, especially late in the cycle.",
+
+  dxy_macro:
+    "Trade-Weighted USD Index (FRED: DTWEXBGS) — the US dollar measured against a basket of major trading partners. Strong dollar = tighter global financial conditions (especially for emerging markets) and tends to be a headwind for risk assets including BTC. Weakening dollar = looser global conditions, historically a tailwind.",
+
+  btc_macro_chart:
+    "Dual-axis line chart: BTC price on the left axis, a macro indicator on the right axis. Look for divergences — e.g. BTC flat while Fed Funds dropping = bullish setup; BTC flat while DXY ripping higher = bearish setup. Aligns monthly macro data with month-end BTC closes so both series share the same time axis.",
+
+  btc_macro_correlation:
+    "Pearson correlation of monthly returns between BTC and a macro indicator. +1 = perfectly parallel, −1 = perfectly inverse, 0 = no relationship. Strong negative correlation with the dollar (BTC↑ when USD↓) and with the Fed Funds Rate (BTC↑ when rates fall) has been the dominant macro pattern in past cycles. Short windows (3M) are very noisy — trust 12M and full-period more.",
 } as const;
 
 // ---------------------------------------------------------------------------

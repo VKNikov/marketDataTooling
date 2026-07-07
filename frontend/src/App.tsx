@@ -14,12 +14,18 @@ import {
   Sparkles,
   Globe,
   Wallet,
+  Bitcoin,
+  GitBranch,
 } from 'lucide-react';
 import PriceChart from './components/PriceChart';
 import CorrelationMatrix from './components/CorrelationMatrix';
+import RollingCorrelationChart from './components/RollingCorrelationChart';
 import PortfolioOptimizer from './components/PortfolioOptimizer';
+import RiskParityPortfolio from './components/RiskParityPortfolio';
 import MacroPanel from './components/MacroPanel';
 import SimulateHub from './components/SimulateHub';
+import BTCCyclesTab from './components/BTCCyclesTab';
+import CyclesTab from './components/CyclesTab';
 import { MetricInfo, METRIC_EXPLANATIONS } from './components/tooltips';
 
 const PERIODS = ['1mo', '3mo', '6mo', '1y', '2y', '5y'] as const;
@@ -27,7 +33,7 @@ type Period = typeof PERIODS[number];
 
 const DEFAULT_SYMBOLS = ['BTC-USD', 'ETH-USD', 'SPY', 'QQQ'];
 
-type TabKey = 'overview' | 'compare' | 'portfolio' | 'macro' | 'simulate';
+type TabKey = 'overview' | 'compare' | 'portfolio' | 'macro' | 'simulate' | 'cycles' | 'btc_cycles';
 
 const TABS: { key: TabKey; label: string; icon: React.ReactNode }[] = [
   { key: 'overview',   label: 'Overview',   icon: <LayoutDashboard className="w-4 h-4" /> },
@@ -35,6 +41,8 @@ const TABS: { key: TabKey; label: string; icon: React.ReactNode }[] = [
   { key: 'portfolio',  label: 'Portfolio',  icon: <Sparkles className="w-4 h-4" /> },
   { key: 'macro',      label: 'Macro',      icon: <Globe className="w-4 h-4" /> },
   { key: 'simulate',   label: 'Simulate',   icon: <Wallet className="w-4 h-4" /> },
+  { key: 'cycles',     label: 'Cycles',     icon: <GitBranch className="w-4 h-4" /> },
+  { key: 'btc_cycles', label: 'BTC Cycles', icon: <Bitcoin className="w-4 h-4" /> },
 ];
 
 function App() {
@@ -280,6 +288,9 @@ function App() {
                 selectedPeriod={selectedPeriod}
               />
             )}
+
+            {activeTab === 'cycles' && <CyclesTab />}
+            {activeTab === 'btc_cycles' && <BTCCyclesTab />}
           </>
         )}
       </main>
@@ -452,6 +463,14 @@ function CompareTab({ compareData, compareSymbols, selectedPeriod }: CompareTabP
           period={selectedPeriod}
         />
       )}
+
+      {/* Rolling Correlation (Phase 12 / session 34) — time-series view of ρ */}
+      {compareSymbols.length >= 2 && (
+        <RollingCorrelationChart
+          availableSymbols={compareSymbols}
+          defaultPeriod={selectedPeriod}
+        />
+      )}
     </>
   );
 }
@@ -479,10 +498,16 @@ function PortfolioTab({ compareSymbols, selectedPeriod }: PortfolioTabProps) {
   }
 
   return (
-    <PortfolioOptimizer
-      defaultSymbols={compareSymbols}
-      defaultPeriod={selectedPeriod}
-    />
+    <>
+      <PortfolioOptimizer
+        defaultSymbols={compareSymbols}
+        defaultPeriod={selectedPeriod}
+      />
+      <RiskParityPortfolio
+        availableSymbols={compareSymbols}
+        defaultPeriod={selectedPeriod}
+      />
+    </>
   );
 }
 

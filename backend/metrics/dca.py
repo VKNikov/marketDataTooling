@@ -250,9 +250,18 @@ def interpret_dca_result(result: dict) -> dict:
     else:
         dca_vs_lump_label = f"Lump-sum beat DCA by {abs(dca_vs_lump):.1f} pp"
 
+    description = (
+        f"{ret_label}: total return {ret:+.2f}%, CAGR {cagr:+.2f}%/year, "
+        f"max portfolio drawdown {dd:.1f}%. {dca_vs_lump_label}."
+    )
+
     return {
+        # Specific labels (consumed by frontend DCASimulator stat cards)
         "return_label": ret_label,
         "cagr_label": f"{cagr:+.2f}% / year" if cagr != 0 else "n/a",
         "max_drawdown_label": f"{dd:.1f}%",
         "dca_vs_lump_label": dca_vs_lump_label,
+        # Canonical contract (tests + tooltips)
+        "label": ret_label,
+        "description": description,
     }

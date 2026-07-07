@@ -102,7 +102,7 @@ export default function CorrelationMatrix({ symbols, period }: CorrelationMatrix
         </div>
         <div className="text-xs text-slate-400">
           Avg: <span className="text-slate-200 font-mono">
-            {data.insights.average_correlation >= 0 ? '+' : ''}{data.insights.average_correlation.toFixed(2)}
+            {(data.insights.average_correlation ?? 0) >= 0 ? '+' : ''}{(data.insights.average_correlation ?? 0).toFixed(2)}
           </span>
         </div>
       </div>
@@ -192,7 +192,7 @@ export default function CorrelationMatrix({ symbols, period }: CorrelationMatrix
                       {fmtSym(p.asset_a)} ↔ {fmtSym(p.asset_b)}
                     </span>
                     <span className="text-emerald-400 font-mono">
-                      +{p.correlation.toFixed(2)}
+                      +{(p.correlation ?? 0).toFixed(2)}
                     </span>
                   </div>
                 ))}
@@ -213,8 +213,8 @@ export default function CorrelationMatrix({ symbols, period }: CorrelationMatrix
                     <span className="text-slate-400">
                       {fmtSym(p.asset_a)} ↔ {fmtSym(p.asset_b)}
                     </span>
-                    <span className={`font-mono ${p.correlation >= 0 ? 'text-yellow-400' : 'text-blue-400'}`}>
-                      {p.correlation >= 0 ? '+' : ''}{p.correlation.toFixed(2)}
+                    <span className={`font-mono ${(p.correlation ?? 0) >= 0 ? 'text-yellow-400' : 'text-blue-400'}`}>
+                      {(p.correlation ?? 0) >= 0 ? '+' : ''}{(p.correlation ?? 0).toFixed(2)}
                     </span>
                   </div>
                 ))}

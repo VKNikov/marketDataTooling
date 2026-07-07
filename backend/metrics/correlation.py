@@ -8,7 +8,7 @@ from typing import Optional
 
 def calculate_returns(prices: pd.Series) -> pd.Series:
     """Calculate daily returns from a price series."""
-    return prices.pct_change().dropna()
+    return prices.pct_change(fill_method=None).dropna()
 
 
 def calculate_correlation_matrix(
@@ -28,7 +28,7 @@ def calculate_correlation_matrix(
     df = pd.DataFrame(price_data)
     
     # Calculate returns
-    returns = df.pct_change().dropna()
+    returns = df.pct_change(fill_method=None).dropna()
     
     # Correlation matrix
     corr_matrix = returns.corr()
@@ -52,8 +52,8 @@ def calculate_rolling_correlation(
     Returns:
         Series of rolling correlation values
     """
-    returns_a = prices_a.pct_change()
-    returns_b = prices_b.pct_change()
+    returns_a = prices_a.pct_change(fill_method=None)
+    returns_b = prices_b.pct_change(fill_method=None)
     
     rolling_corr = returns_a.rolling(window=window).corr(returns_b)
     return rolling_corr

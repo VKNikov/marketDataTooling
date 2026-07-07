@@ -31,7 +31,7 @@ def calculate_var(
     Returns:
         Dictionary with VaR metrics
     """
-    returns = prices.pct_change().dropna()
+    returns = prices.pct_change(fill_method=None).dropna()
     
     if len(returns) < 30:
         raise ValueError("Need at least 30 data points for VaR calculation")
@@ -96,7 +96,7 @@ def calculate_cvar(
     Returns:
         Dictionary with CVaR metrics
     """
-    returns = prices.pct_change().dropna()
+    returns = prices.pct_change(fill_method=None).dropna()
     
     if len(returns) < 30:
         raise ValueError("Need at least 30 data points for CVaR calculation")
@@ -127,65 +127,81 @@ def calculate_cvar(
 
 def calculate_var_bands(
     prices: pd.Series,
+    confidence: float = 0.95,
     portfolio_value: float = 1.0
-) -> dict:
+) -> pd.DataFrame:
     """
-    Calculate VaR at multiple confidence levels.
-    
-    Returns:
-        Dictionary with VaR at 90%, 95%, 99%
+    Calculate VaR-band envelope over the price series at a single confidence level.
+
+    Returns a DataFrame indexed like ``prices`` with three columns:
+      * ``lower_<pct>`` — VaR-implied worst-case price (``price * (1 + var)``)
+      * ``upper_<pct>`` — symmetric upside (``price * (1 - var)``)
+      * ``var_<pct>``   — the VaR value (constant across the index)
+
+    This is the standard 'bands' visualisation: a constant-offset envelope
+    around the price series based on the historical VaR at the chosen confidence.
+    Call once per confidence level (e.g. 0.95 and 0.99) for overlay charts.
     """
-    returns = prices.pct_change().dropna()
-    
+    returns = prices.pct_change(fill_method=None).dropna()
+
     if len(returns) < 30:
-        raise ValueError("Need at least 30 data points")
-    
-    var_90 = np.percentile(returns, 10)
-    var_95 = np.percentile(returns, 5)
-    var_99 = np.percentile(returns, 1)
-    
-    return {
-        "var_90": {
-            "value": var_90,
-            "pct": var_90 * 100,
-            "abs": portfolio_value * var_90,
-            "confidence": 0.90
+        raise ValueError("Need at least 30 data points for VaR bands")
+
+    var_value = float(np.percentile(returns, (1 - confidence) * 100))
+    pct = int(round(confidence * 100))
+
+    lower = prices * (1 + var_value)                 # worst-case line
+    upper = prices * (1 - var_value)                 # symmetric upside
+    var_series = pd.Series(var_value, index=prices.index)
+
+    bands = pd.DataFrame(
+        {
+            f"lower_{pct}": lower,
+            f"upper_{pct}": upper,
+            f"var_{pct}": var_series,
         },
-        "var_95": {
-            "value": var_95,
-            "pct": var_95 * 100,
-            "abs": portfolio_value * var_95,
-            "confidence": 0.95
-        },
-        "var_99": {
-            "value": var_99,
-            "pct": var_99 * 100,
-            "abs": portfolio_value * var_99,
-            "confidence": 0.99
-        }
-    }
+        index=prices.index,
+    )
+    return bands
 
 
-def get_var_interpretation(var_pct: float, confidence: float) -> dict:
+def get_var_interpretation(var_pct: float, confidence: float = 0.95) -> dict:
     """
-    Interpret VaR result.
+    Interpret a VaR value into a human-readable risk bucket.
+
+    ``var_pct`` is expected as a *decimal* (e.g. ``-0.05`` = 5% loss), which is
+    the canonical form returned by :func:`calculate_var`. Buckets:
+
+      * abs < 1%   → minimal
+      * abs < 5%   → moderate
+      * abs < 10%  → significant
+      * abs ≥ 10%  → extreme
     """
-    if abs(var_pct) < 2:
-        category = "Low Risk"
-        description = f"{confidence*100:.0f}% VaR is low — potential daily loss contained"
-    elif abs(var_pct) < 5:
-        category = "Moderate Risk"
-        description = f"{confidence*100:.0f}% VaR indicates moderate daily risk"
-    elif abs(var_pct) < 10:
-        category = "High Risk"
-        description = f"{confidence*100:.0f}% VaR is elevated — significant daily loss possible"
+    abs_var = abs(var_pct)
+    pct_label = f"{confidence * 100:.0f}%"
+
+    if abs_var < 0.01:
+        category = "Minimal"
+        risk_level = "Low"
+        description = f"{pct_label} VaR is minimal — daily loss under 1% even in tail scenarios"
+    elif abs_var < 0.05:
+        category = "Moderate"
+        risk_level = "Medium"
+        description = f"{pct_label} VaR is moderate — daily loss between 1% and 5% in tail scenarios"
+    elif abs_var < 0.10:
+        category = "Significant"
+        risk_level = "High"
+        description = f"{pct_label} VaR is significant — daily loss between 5% and 10% in tail scenarios"
     else:
-        category = "Very High Risk"
-        description = f"{confidence*100:.0f}% VaR is very high — extreme volatility"
-    
+        category = "Extreme"
+        risk_level = "Very High"
+        description = f"{pct_label} VaR is extreme — daily loss of 10% or more in tail scenarios"
+
     return {
-        "var_pct": var_pct,
-        "confidence": confidence,
-        "category": category,
-        "description": description
+        "var_pct": float(var_pct),
+        "confidence": float(confidence),
+        "category": category,        # backward-compat (matches sharpe/volatility shape)
+        "label": category,           # canonical contract (tests + tooltips)
+        "risk_level": risk_level,
+        "description": description,
     }
