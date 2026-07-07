@@ -16,6 +16,7 @@ import {
   Wallet,
   Bitcoin,
   GitBranch,
+  Percent,
 } from 'lucide-react';
 import PriceChart from './components/PriceChart';
 import CorrelationMatrix from './components/CorrelationMatrix';
@@ -26,6 +27,12 @@ import MacroPanel from './components/MacroPanel';
 import SimulateHub from './components/SimulateHub';
 import BTCCyclesTab from './components/BTCCyclesTab';
 import CyclesTab from './components/CyclesTab';
+// Session 37 — Equity Valuations tab
+import BuffettIndicatorSection from './components/BuffettIndicatorSection';
+import EquityYieldSection from './components/EquityYieldSection';
+import TobinQSection from './components/TobinQSection';
+import ShillerCapeSection from './components/ShillerCapeSection';
+import TrailingPESection from './components/TrailingPESection';
 import { MetricInfo, METRIC_EXPLANATIONS } from './components/tooltips';
 
 const PERIODS = ['1mo', '3mo', '6mo', '1y', '2y', '5y'] as const;
@@ -33,7 +40,7 @@ type Period = typeof PERIODS[number];
 
 const DEFAULT_SYMBOLS = ['BTC-USD', 'ETH-USD', 'SPY', 'QQQ'];
 
-type TabKey = 'overview' | 'compare' | 'portfolio' | 'macro' | 'simulate' | 'cycles' | 'btc_cycles';
+type TabKey = 'overview' | 'compare' | 'portfolio' | 'macro' | 'simulate' | 'cycles' | 'btc_cycles' | 'equity_valuations';
 
 const TABS: { key: TabKey; label: string; icon: React.ReactNode }[] = [
   { key: 'overview',   label: 'Overview',   icon: <LayoutDashboard className="w-4 h-4" /> },
@@ -43,6 +50,7 @@ const TABS: { key: TabKey; label: string; icon: React.ReactNode }[] = [
   { key: 'simulate',   label: 'Simulate',   icon: <Wallet className="w-4 h-4" /> },
   { key: 'cycles',     label: 'Cycles',     icon: <GitBranch className="w-4 h-4" /> },
   { key: 'btc_cycles', label: 'BTC Cycles', icon: <Bitcoin className="w-4 h-4" /> },
+  { key: 'equity_valuations', label: 'Equity Valuations', icon: <Percent className="w-4 h-4" /> },
 ];
 
 function App() {
@@ -291,6 +299,26 @@ function App() {
 
             {activeTab === 'cycles' && <CyclesTab />}
             {activeTab === 'btc_cycles' && <BTCCyclesTab />}
+            {activeTab === 'equity_valuations' && (
+              <div className="space-y-4" data-test="equity-valuations-tab">
+                <div className="bg-slate-800/40 border border-slate-700 rounded-lg p-4 text-sm text-slate-300">
+                  <h2 className="text-lg font-semibold text-slate-100 mb-1">US Equity Market Valuations</h2>
+                  <p className="text-slate-400">
+                    Five complementary US-equity valuation metrics from FRED quarterly data.
+                    Pair the <strong className="text-slate-200">Buffett Indicator</strong> (market cap / GDP) with
+                    the <strong className="text-slate-200">Equity Earnings Yield</strong> (real profits / market cap) for
+                    a GDP-vs-earnings framing. Add <strong className="text-slate-200">Tobin's Q</strong> for
+                    market-vs-replacement-cost, and <strong className="text-slate-200">Shiller CAPE</strong> /
+                    <strong className="text-slate-200"> Trailing P/E</strong> for SP500-specific earnings multiples.
+                  </p>
+                </div>
+                <BuffettIndicatorSection />
+                <EquityYieldSection defaultPeriod="20y" />
+                <TobinQSection />
+                <ShillerCapeSection />
+                <TrailingPESection />
+              </div>
+            )}
           </>
         )}
       </main>

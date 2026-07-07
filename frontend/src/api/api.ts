@@ -878,7 +878,7 @@ export const apiService = {
     period: string = '20y'
   ): Promise<BuffettIndicatorResponse> {
     const response = await api.get<BuffettIndicatorResponse>(
-      '/api/macro/buffett-indicator',
+      '/macro/buffett-indicator',
       { params: { period } },
     );
     return response.data;
@@ -888,7 +888,40 @@ export const apiService = {
     period: string = '20y'
   ): Promise<EquityYieldResponse> {
     const response = await api.get<EquityYieldResponse>(
-      '/api/macro/equity-yield',
+      '/macro/equity-yield',
+      { params: { period } },
+    );
+    return response.data;
+  },
+
+  /** Session 37 — Tobin's Q (replaces retired NCBINDFUNDRESEQ027S). */
+  async getTobinQ(
+    period: string = '20y'
+  ): Promise<TobinQResponse> {
+    const response = await api.get<TobinQResponse>(
+      '/macro/tobins-q',
+      { params: { period } },
+    );
+    return response.data;
+  },
+
+  /** Session 37 — Shiller CAPE 5y proxy (FRED SP500 2016-07 limit). */
+  async getShillerCape(
+    period: string = '20y'
+  ): Promise<ShillerCapeResponse> {
+    const response = await api.get<ShillerCapeResponse>(
+      '/macro/shiller-cape',
+      { params: { period } },
+    );
+    return response.data;
+  },
+
+  /** Session 37 — Trailing P/E (date-norm fix restored joined rows). */
+  async getTrailingPE(
+    period: string = '20y'
+  ): Promise<TrailingPEResponse> {
+    const response = await api.get<TrailingPEResponse>(
+      '/macro/trailing-pe',
       { params: { period } },
     );
     return response.data;
@@ -1165,6 +1198,127 @@ export interface EquityYieldResponse {
   window_points: number;
   window_period: string;
   series: EquityYieldSeriesPoint[];
+  interpretation: string;
+  methodology: string;
+  error?: string;
+}
+
+// ---------------------------------------------------------------------------
+// Tobin's Q (Session 37) — US nonfinancial equity mcap / corporate net worth.
+// Replaces retired NCBINDFUNDRESEQ027S with BOGZ1LM102090005Q.
+// ---------------------------------------------------------------------------
+export interface TobinQLatest {
+  q_value:           number; // e.g. 1.82
+  equity_mcap_usd_b: number; // e.g. 69511.6
+  net_worth_usd_b:   number; // e.g. 38219.0
+}
+export interface TobinQRegimeThreshold {
+  min_q:   number;
+  max_q:   number; // may be Infinity
+  category: string;
+  label:   string;
+  color:   string;
+}
+export interface TobinQSeriesPoint {
+  date:              string;
+  q_value:           number;
+  equity_mcap_usd_b: number;
+  net_worth_usd_b:   number;
+}
+export interface TobinQResponse {
+  as_of: string;
+  latest: TobinQLatest;
+  regime: BuffettIndicatorRegime;
+  percentile_rank: number;
+  history_summary: {
+    min: number; max: number; mean: number; median: number;
+    min_date: string; max_date: string; data_points: number;
+  };
+  regime_thresholds: TobinQRegimeThreshold[];
+  data_points: number; window_points: number; window_period: string;
+  series: TobinQSeriesPoint[];
+  interpretation: string;
+  methodology: string;
+  error?: string;
+}
+
+// ---------------------------------------------------------------------------
+// Shiller CAPE (Session 37) — 5y (20-quarter) trailing earnings proxy.
+// FRED SP500 starts 2016-07, so canonical 10y Shiller can only be computed
+// from 2026Q3 onwards. 5y proxy is clearly labeled.
+// ---------------------------------------------------------------------------
+export interface ShillerCapeLatest {
+  cape_proxy:                 number; // e.g. 16.6
+  sp500_close:                number; // e.g. 6528.5
+  trailing_5y_real_earnings_b: number; // e.g. 3929.3
+}
+export interface ShillerCapeRegimeThreshold {
+  min_cape: number;
+  max_cape: number;
+  category: string;
+  label:   string;
+  color:   string;
+}
+export interface ShillerCapeSeriesPoint {
+  date:                        string;
+  cape_proxy:                  number;
+  sp500_close:                 number;
+  trailing_5y_real_earnings_b: number;
+}
+export interface ShillerCapeResponse {
+  as_of: string;
+  latest: ShillerCapeLatest;
+  regime: BuffettIndicatorRegime;
+  percentile_rank: number;
+  history_summary: {
+    min: number; max: number; mean: number; median: number;
+    min_date: string; max_date: string; data_points: number;
+  };
+  regime_thresholds: ShillerCapeRegimeThreshold[];
+  data_points: number; window_points: number; window_period: string;
+  series: ShillerCapeSeriesPoint[];
+  interpretation: string;
+  methodology: string;
+  is_proxy?:     boolean;
+  proxy_reason?: string;
+  error?: string;
+}
+
+// ---------------------------------------------------------------------------
+// Trailing P/E (Session 37) — SP500 / 4-quarter trailing real earnings.
+// Date-alignment fix in compute_trailing_pe: quarter-start normalization
+// (was returning 0 joined rows due to +1 day offset).
+// ---------------------------------------------------------------------------
+export interface TrailingPELatest {
+  pe_proxy:                 number; // e.g. 14.8
+  sp500_close:              number;
+  trailing_4q_real_earnings_b: number;
+}
+export interface TrailingPERegimeThreshold {
+  min_pe: number;
+  max_pe: number;
+  category: string;
+  label:   string;
+  color:   string;
+}
+export interface TrailingPESeriesPoint {
+  date:                       string;
+  pe_proxy:                   number;
+  sp500_close:                number;
+  trailing_4q_real_earnings_b: number;
+}
+export interface TrailingPEResponse {
+  as_of: string;
+  latest: TrailingPELatest;
+  regime: BuffettIndicatorRegime;
+  percentile_rank: number;
+  history_summary: {
+    min: number; max: number; mean: number; median: number;
+    min_date: string; max_date: string; data_points: number;
+  };
+  regime_thresholds: TrailingPERegimeThreshold[];
+  data_points: number; window_points: number; window_period: string;
+  series: TrailingPESeriesPoint[];
   interpretation: string;
   methodology: string;
   error?: string;

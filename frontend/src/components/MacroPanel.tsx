@@ -21,8 +21,8 @@ import {
   YieldCurveResponse,
 } from '../api/api';
 import { MetricInfo } from './tooltips';
-import BuffettIndicatorSection from './BuffettIndicatorSection';
-import EquityYieldSection from './EquityYieldSection';
+// Buffett + EquityYield sections moved to new "Equity Valuations" tab in Session 37
+// (Buffett + EquityYield + Tobin's Q + Shiller CAPE + Trailing P/E)
 import {
   Activity,
   TrendingUp,
@@ -400,11 +400,7 @@ export default function MacroPanel({
         </div>
       )}
 
-      {/* Buffett Indicator Section (Phase 11) */}
-      <BuffettIndicatorSection />
-
-      {/* Equity Earnings Yield Section (Session 36) — companion to Buffett */}
-      <EquityYieldSection defaultPeriod="20y" />
+      {/* Buffett + Equity Yield sections moved to Equity Valuations tab in Session 37 */}
 
       {/* Indicator Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

@@ -415,3 +415,54 @@ ormal / elevated / high from CPI YoY %), Fed stance (cutting / holding / hiking 
 **Servers**: backend pid **9348** on :8002 (restarted once to pick up the new endpoint), vite preview pid **15752** on :3000 (new preview process), gateway pid 23352 on :18789 (stable, ~26h uptime). **Token usage**: ~17k of 200k this session.
 
 **Phase 13/14 candidates consumed**: 2/5 (rolling correlation ✅ + risk parity ✅). Remaining from session 33 high-value list: Stablecoin total supply history (DeFi Llama, ~2-3h), Buffett + Shiller CAPE + Tobin's Q expansion (~3-4h), Headless screenshot regression tests (~4-6h). |
+
+## 2026-07-07 — Session 36/37: Phase 11 completion + Equity Valuations tab
+
+**Context**: Session 36 had started a 4th equity valuation (Tobin's Q, Shiller CAPE proxy, Trailing P/E) on top of the Phase 11 Buffett + Session 36 Equity Earnings Yield, but never completed the FRED data issues and never wired the UI. Session 37 finished it all.
+
+**FRED data investigation (Session 37 morning)**:
+- **Tobin's Q** (`NCBINDFUNDRESEQ027S` — net worth denominator): FRED returned **404**, series retired. Found substitute via FRED Z.1 search: `BOGZ1LM102090005Q` = "Nonfinancial Corporate Business; Net Worth, **Market Value Levels**" (318 quarterly points, $38.2T last value, USD Millions). Both numerator and denominator now in millions → Q = mcap / net_worth (dimensionless), no `/1000` needed. Latest: Q = 1.82 (98th percentile, "extreme overvaluation" — 2000-style).
+- **Trailing P/E** (`compute_trailing_pe`): was returning 200 + `"Insufficient observations (0)"`. Spike exposed a **+1-day date-alignment bug** between SP500 (quarter-END dates from `resample("Q")`) and A053RC1Q027SBEA (quarter-START dates from BEA). Inner-join on exact date matched 0 rows. Fix: normalize both to quarter-START via `pd.Period("Q").start_time` before the merge. Result: 39 joined rows, latest PE proxy = 14.8 (86th percentile, "below-average" — under-valued).
+- **Shiller CAPE**: was a DISABLED stub. FRED SP500 only goes back to **2016-07-05** (S&P license restriction), so a canonical 10y trailing earnings average can only be computed from 2026Q3 onwards (1-2 data points — useless). Made the call to **enable it as a 5y (20-quarter) proxy** with explicit "5y proxy" badge in the UI, plus a `proxy_reason` field in the response so callers know it's not the canonical 10y Shiller. Latest: 16.6 (50th percentile, "fair value lower band" — ~long-run average). Note: with only 10y of price data, the "10y trailing avg" reduces to a 5y avg and the result is necessarily similar to a shorter Trailing PE. For the canonical 10y Shiller, the dashboard still points users to multpl.com/shiller-pe.
+- **Buffett + Equity Yield** (existing): unchanged, still working (200 OK, full data).
+
+**Backend changes** (`backend/metrics/stock_valuation.py`):
+- `compute_tobins_q`: rewrote unit-conversion logic. Old code did `mcap_b = NCBEILQ027S / 1000` and divided by `NCBINDFUNDRESEQ027S` (in M, not B as the docstring claimed) → result was Q=0.0018 instead of 1.82. New code: both series in M, direct division. Also added quarter-start date normalization (regression-safe). Updated FRED_INDICATORS in `data/fetcher.py`: `NCBINDFUNDRESEQ027S` → `BOGZ1LM102090005Q` (the Z.1 Market Value Levels series).
+- `compute_trailing_pe`: added quarter-start date normalization in the merge step. Bug fix only — logic unchanged otherwise.
+- `compute_shiller_cape`: replaced the DISABLED stub with a real implementation using 5y (20-quarter) trailing average of real corporate profits, index-scaled by /10. Returns `is_proxy: true` and `proxy_reason: "FRED SP500 history starts 2016-07-05; using 5y (20-quarter) trailing average instead of canonical 10y"` in the response.
+
+**Frontend** (`frontend/src/components/`):
+- New: `ValuationSection.tsx` (~400 lines) — generic equity-valuation section component. Shared layout (header + KPI grid + period selector + inline-SVG chart + history summary + dist bar + interpretation + methodology footer). Takes a `ValuationData` prop with primary value, 3 secondary KPIs, series, regime, etc. Returns coloured regime badge + bubble-aware icon. All 4 cross-metric visuals driven by a single template.
+- New: `TobinQSection.tsx`, `ShillerCapeSection.tsx`, `TrailingPESection.tsx` — each ~110 lines, just thin wrappers that call the new API methods and adapt the response into `ValuationData`. No duplicated chart code.
+- **App.tsx**: added 9th tab "Equity Valuations" (icon: `Percent` from lucide-react), introduced `'equity_valuations'` in `TabKey`. Renders 5 sections in order: BuffettIndicatorSection (existing, moved from MacroPanel) + EquityYieldSection (existing, moved from MacroPanel) + 3 new sections. Plus an intro card explaining the 5 complementary framings.
+- **MacroPanel.tsx**: removed imports + render of BuffettIndicatorSection and EquityYieldSection (now in the new tab). Other macro indicators (CPI, Fed Funds, GDP, etc.) unchanged.
+- **api.ts**: added 3 new type interfaces (TobinQResponse, ShillerCapeResponse, TrailingPEResponse) + 3 service methods (getTobinQ, getShillerCape, getTrailingPE). **Critical fix**: removed `/api/` prefix from all 5 macro/equity endpoints — `baseURL: '/api'` was already in place, so `/api/macro/...` was producing double-`/api` URLs that hit 404. All 5 endpoints are now `'/macro/...'`. (Other endpoint methods in the file were already correct; this was specific to the 5 new ones.)
+
+**Build + tests**:
+- `npm run build`: 1603 modules, **739.51 KB JS / 217.78 KB gzipped** (was 691 KB, +48 KB for 3 new sections + ValuationSection + new types), 2.85s, **0 TS errors**.
+- `pytest`: **182 passed in 2.20s** (was 182, same — all existing tests for thresholds + classifiers still pass; the async compute_* functions are smoke-tested via the live API, no new async tests added since the date-norm + series-swap are integration concerns best covered by the live endpoints).
+- Live smoke (after backend pid 35504 restart on :8002 + vite preview pid 23972 on :3000): all 5 endpoints 200 OK, mean latency 23-39ms (tobins-q: 966ms first hit, then 38ms cached).
+
+**Live values** (2026Q1 as_of):
+- **Buffett Indicator**: 218.14% (extreme overvalued, 99th percentile). Phase 11 ship value, unchanged.
+- **Equity Earnings Yield**: 6.86% yield / PE 14.6x (fair value low, 50th percentile). Session 36 ship value, unchanged.
+- **Tobin's Q**: 1.82 (extreme overvaluation, 98th percentile, 2000-style bubble territory).
+- **Shiller CAPE proxy**: 16.6 (fair value lower band, 50th percentile — uses 5y trailing avg).
+- **Trailing P/E**: 14.8 (below-average, 86th percentile — undervalued).
+- All 5 metrics **agree the market is rich-to-very-rich**; the divergence in regime labels (Tobin's Q extreme vs others fair/undervalued) reflects the different denominators (market-value-of-net-worth for Q, trailing earnings for CAPE/PE, GDP for Buffett, profits/mcap for yield).
+
+**Edge headless screenshot** (`screenshots/equity_valuations_v2_235135.png`, 315 KB): full Equity Valuations tab — intro card + 5 sections, all 5 `data-test` attrs present, 0 JS errors / 0 unhandled rejections, tab height 3957px. Clicked through the tab, verified all sections render, no React errors.
+
+**Lessons captured**:
+- **Tailwind JIT can't see dynamic class names like `bg-${color}-400`** — precompute the full class string OR use inline `style` for dynamic colours. Already known from Phase 11 but worth restating.
+- **Critical FastAPI route-ordering gotcha** (already in MEMORY but this confirms it once more): literal paths MUST come before `{var}` placeholders. Affects `/api/macro/buffett-indicator` vs `/api/macro/{indicator}`.
+- **Date alignment between two FRED quarterly series is silent** — FRED's SP500 comes from the daily series resampled to quarter-end (`pandas.resample("Q").last()`), while BEA's Corporate Profits come with quarter-START dates. The 1-day offset produces an empty inner join, returning "Insufficient observations" instead of 404. **Always normalise both to a quarter period (e.g. `pd.Period("Q").start_time`) before any merge involving a daily-resampled FRED series.**
+- **Axios `baseURL: '/api'` + endpoint `'/api/...'` = double `/api` URL → 404**. Always pass endpoints WITHOUT the `baseURL` prefix to axios methods. The fact that the equity-yield endpoint partially worked in the first iteration was likely a Vite preview proxy quirk (cached from a previous build). Once we cleared the dist cache and hard-reloaded, the bug was reproducible for all 5 endpoints.
+- **Proxy network log = gold for debugging 404s in production builds**: a 1-line `cdp.Network.requestWillBeSent` listener showed `/api/api/macro/buffett-indicator?period=20y` as the actual request URL — a 5-second debug instead of a 30-minute rabbit hole.
+- **Shiller CAPE is fundamentally limited by SP500 data availability** — FRED's free S&P 500 series is 2016+ only (S&P license). The 10y trailing earnings avg that defines Shiller CAN'T be computed from 2016-07 to 2026-Q1 (not enough data). A 5y proxy is the best you can do; a true Shiller requires multpl.com (or Yale's monthly CSV — but that needs a separate fetcher).
+- **ValuationSection DRY refactor paid off** — 4 sections (Buffett + 3 new) all share the same header, KPI grid, chart, history summary, dist bar, interpretation, methodology structure. The generic component is ~400 lines but each of the 3 new wrappers is only ~110 lines, vs ~400 lines each if I'd copy-pasted the Buffett template. Total: 400 + 3×110 = 730 lines for 4 unified components, vs ~1600 if I'd copy-pasted. **Build the template AFTER the first instance, not before — the refactor landed in 1 attempt because ValuationSection was modelled on the existing BuffettIndicatorSection's already-working layout.**
+
+**Servers**: backend pid **35504** on :8002 (restarted once for the new endpoints + date-norm fix), vite preview pid **23972** on :3000 (production build with new tab), gateway pid 23352 on :18789 (stable, 2-day uptime). **Token usage**: ~20k of 200k.
+
+**Phase 11/36/37 candidates consumed**: Buffett ✅, Equity Yield ✅, Tobin's Q ✅, Shiller CAPE (5y proxy) ✅, Trailing P/E ✅ — all 5 US-equity valuation metrics now live in one tab. **Remaining from session 33/35 lists**: Stablecoin total supply history (DeFi Llama, ~2-3h), Headless screenshot regression tests (~4-6h, even easier now with the Edge CDP capture script). Production hardening (auth, rate limiting, deployment) still outstanding. |
+

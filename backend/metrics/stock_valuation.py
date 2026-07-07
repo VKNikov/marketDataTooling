@@ -316,20 +316,21 @@ def classify_pe_regime(pe: float) -> dict[str, str]:
 
 async def compute_tobins_q(period: str = "20y") -> dict[str, Any]:
     """
-    Tobin's Q = US nonfinancial equity market value / US corporate net worth.
+    Tobin's Q = US nonfinancial equity market value / US corporate net worth
+    (market value levels, Fed Z.1).
 
-    FRED NCBEILQ027S (USD Millions) / FRED NCBINDFUNDRESEQ027S (USD Billions)
-    => divide numerator by 1000 to align units, then ratio.
+    Both inputs are FRED quarterly, USD Millions — same units, so Q is a
+    dimensionless ratio. Replaces retired NCBINDFUNDRESEQ027S with
+    BOGZ1LM102090005Q (added in Session 37).
 
     Q > 1.0 -> market values equity above replacement cost (overvalued).
     Q < 0.5 -> undervalued.
     """
     fetcher = get_fetcher()
-    M_TO_B = 1000.0
 
     try:
         eq_df = await _ensure_macro("NCBEILQ027S", fetcher)
-        nw_df = await _ensure_macro("NCBINDFUNDRESEQ027S", fetcher)
+        nw_df = await _ensure_macro("BOGZ1LM102090005Q", fetcher)
     except Exception as e:
         logger.error("Tobin's Q data fetch failed: %s", e)
         return {"error": f"Tobin's Q: failed to load FRED data ({e})"}
@@ -349,15 +350,23 @@ async def compute_tobins_q(period: str = "20y") -> dict[str, Any]:
         return d[["date", value_col]]
 
     eq_df = _flatten(eq_df, "NCBEILQ027S")
-    nw_df = _flatten(nw_df, "NCBINDFUNDRESEQ027S")
+    nw_df = _flatten(nw_df, "BOGZ1LM102090005Q")
+
+    # Normalize both to quarter-start dates so the inner-join aligns.
+    # Both FRED series are quarterly, but they may have different conventions
+    # (quarter-start vs quarter-end) depending on the source.
+    eq_df["date"] = pd.to_datetime(eq_df["date"]).dt.to_period("Q").dt.start_time
+    nw_df["date"] = pd.to_datetime(nw_df["date"]).dt.to_period("Q").dt.start_time
 
     joined = pd.merge(eq_df, nw_df, on="date", how="inner").sort_values("date").reset_index(drop=True)
     if len(joined) < 8:
         return {"error": f"Insufficient overlapping observations ({len(joined)})"}
 
-    # Align units: both in USD Billions
-    joined["mcap_b"] = joined["NCBEILQ027S"] / M_TO_B
-    joined["q"] = joined["mcap_b"] / joined["NCBINDFUNDRESEQ027S"]
+    # Same units (USD Millions) so direct division yields a dimensionless ratio.
+    # Store market cap in billions for human-friendly display.
+    joined["mcap_b"] = joined["NCBEILQ027S"] / 1000.0
+    joined["nw_b"] = joined["BOGZ1LM102090005Q"] / 1000.0
+    joined["q"] = joined["NCBEILQ027S"] / joined["BOGZ1LM102090005Q"]
 
     period_map = {"5y": 5, "10y": 10, "20y": 20, "max": 80}
     years = period_map.get(period, 20)
@@ -386,7 +395,7 @@ async def compute_tobins_q(period: str = "20y") -> dict[str, Any]:
             "date":              row["date"].strftime("%Y-%m-%d"),
             "q_value":           round(float(row["q"]), 4),
             "equity_mcap_usd_b": round(float(row["mcap_b"]), 1),
-            "net_worth_usd_b":   round(float(row["NCBINDFUNDRESEQ027S"]), 1),
+            "net_worth_usd_b":   round(float(row["nw_b"]), 1),
         }
         for _, row in window.iterrows()
     ]
@@ -416,7 +425,7 @@ async def compute_tobins_q(period: str = "20y") -> dict[str, Any]:
         "latest": {
             "q_value":            round(q_value, 4),
             "equity_mcap_usd_b":  round(float(latest["mcap_b"]), 1),
-            "net_worth_usd_b":    round(float(latest["NCBINDFUNDRESEQ027S"]), 1),
+            "net_worth_usd_b":    round(float(latest["nw_b"]), 1),
         },
         "regime": regime,
         "percentile_rank": round(float(full_pct_rank), 1),
@@ -432,10 +441,12 @@ async def compute_tobins_q(period: str = "20y") -> dict[str, Any]:
         "interpretation": interp,
         "methodology": (
             "Tobin's Q = US nonfinancial corporate equity market value / corporate "
-            "net worth. Numerator: FRED NCBEILQ027S (USD Millions -> converted to "
-            "USD Billions, /1000). Denominator: FRED NCBINDFUNDRESEQ027S (USD "
-            "Billions, Fed Z.1 Nonfinancial Corporate Business; Net Worth; "
-            "Liability, Level). Inner join on date -> quarterly aligned series. "
+            "net worth (market value levels). Both inputs are FRED quarterly, USD "
+            "Millions, so Q is a dimensionless ratio. Numerator: FRED NCBEILQ027S "
+            "(Nonfinancial Corporate Business; Equities; Asset, Level). Denominator: "
+            "FRED BOGZ1LM102090005Q (Nonfinancial Corporate Business; Net Worth, "
+            "Market Value Levels, Fed Z.1) — replaces retired NCBINDFUNDRESEQ027S. "
+            "Quarter dates normalized to start-of-quarter before inner join. "
             "Q > 1.0 = overvalued (market > replacement cost); Q < 0.5 = undervalued."
         ),
     }
@@ -443,24 +454,155 @@ async def compute_tobins_q(period: str = "20y") -> dict[str, Any]:
 
 async def compute_shiller_cape(period: str = "20y") -> dict[str, Any]:
     """
-    Shiller CAPE proxy (DISABLED in Session 36).
+    Shiller CAPE proxy (5y trailing earnings, Session 37).
 
-    FRED SP500 daily series only dates back to 2016-07-05 (S&P license
-    restriction) and the date alignment with BEA quarterly profits
-    was unreliable in production. Full Shiller series (1871+) is at Yale
-    but isn't in FRED's free API.
+    Canonical Shiller CAPE = SP500 / 10y trailing inflation-adjusted
+    earnings. FRED SP500 only goes back to 2016-07-05, so a true 10y
+    trailing earnings average can only be computed from 2026Q3 onwards
+    (1-2 data points — not useful). We use a 5y (20-quarter) trailing
+    average as a proxy, clearly labeled in the response. The full
+    Shiller series (1871+) is at multpl.com/shiller-pe and Yale.
 
-    Use multpl.com/shiller-pe in tandem with the Buffett Indicator
-    (Phase 11) for a complete US valuation picture.
+    Same FRED feeds as Trailing PE: SP500 (daily, resampled Q) and
+    A053RC1Q027SBEA (BEA Real Corporate Profits, quarterly, USD B).
     """
+    fetcher = get_fetcher()
+    try:
+        sp500_df = await _ensure_macro("SP500", fetcher)
+        prof_df = await _ensure_macro("A053RC1Q027SBEA", fetcher)
+    except Exception as e:
+        logger.error("Shiller CAPE data fetch failed: %s", e)
+        return {"error": f"Shiller CAPE: failed to load FRED data ({e})"}
+
+    def _flatten(d: pd.DataFrame, value_col: str) -> pd.DataFrame:
+        d = d.copy()
+        if "date" not in d.columns:
+            d = d.reset_index()
+            for cand in ("index", "DATE", "observation_date", "Date"):
+                if cand in d.columns and "date" not in d.columns:
+                    d = d.rename(columns={cand: "date"})
+                    break
+        d = d.rename(columns={value_col: value_col})
+        d["date"] = pd.to_datetime(d["date"], errors="coerce")
+        d[value_col] = pd.to_numeric(d[value_col], errors="coerce")
+        d = d.dropna(subset=["date", value_col])
+        return d[["date", value_col]]
+
+    sp500_df = _flatten(sp500_df, "SP500")
+    prof_df = _flatten(prof_df, "A053RC1Q027SBEA")
+
+    sp500_df = sp500_df.sort_values("date")
+    sp500_q = (
+        sp500_df.set_index("date")["SP500"].resample("Q").last().dropna().reset_index()
+        .rename(columns={"SP500": "sp500_close"})
+    )
+
+    # Date-alignment fix (Session 37): normalize to quarter-start before join.
+    sp500_q["date"] = sp500_q["date"].dt.to_period("Q").dt.start_time
+    prof_df["date"] = pd.to_datetime(prof_df["date"]).dt.to_period("Q").dt.start_time
+
+    joined = pd.merge(sp500_q, prof_df, on="date", how="inner").sort_values("date").reset_index(drop=True)
+    if len(joined) < 8:
+        return {"error": f"Insufficient observations ({len(joined)})"}
+
+    # 5y (20-quarter) trailing average of real corporate profits, scaled to
+    # match the conventional Shiller index range. /10 is the same empirical
+    # scaling as Trailing PE so the two metrics are directly comparable.
+    joined["trailing_5y_real_earnings_b"] = (
+        joined["A053RC1Q027SBEA"].rolling(window=20, min_periods=20).mean()
+    )
+    joined = joined.dropna(subset=["trailing_5y_real_earnings_b"]).reset_index(drop=True)
+    if joined.empty:
+        return {"error": "Insufficient quarters for 5y (20-quarter) trailing mean"}
+
+    joined["cape_proxy"] = joined["sp500_close"] / (joined["trailing_5y_real_earnings_b"] / 10.0)
+
+    period_map = {"5y": 5, "10y": 10, "20y": 20, "max": 80}
+    years = period_map.get(period, 20)
+    cutoff = joined["date"].max() - pd.Timedelta(days=int(years * 365))
+    window = joined[joined["date"] >= cutoff].copy()
+    if window.empty:
+        window = joined.copy()
+
+    latest = joined.iloc[-1]
+    cape_value = float(latest["cape_proxy"])
+    regime = classify_shiller_cape_regime(cape_value)
+    full_pct_rank = (joined["cape_proxy"] < cape_value).mean() * 100
+
+    hs = {
+        "min":      float(window["cape_proxy"].min()),
+        "max":      float(window["cape_proxy"].max()),
+        "mean":     float(window["cape_proxy"].mean()),
+        "median":   float(window["cape_proxy"].median()),
+        "min_date": window.loc[window["cape_proxy"].idxmin(), "date"].strftime("%Y-%m-%d"),
+        "max_date": window.loc[window["cape_proxy"].idxmax(), "date"].strftime("%Y-%m-%d"),
+        "data_points": int(len(window)),
+    }
+
+    series = [
+        {
+            "date":                          row["date"].strftime("%Y-%m-%d"),
+            "cape_proxy":                    round(float(row["cape_proxy"]), 2),
+            "sp500_close":                   round(float(row["sp500_close"]), 1),
+            "trailing_5y_real_earnings_b":   round(float(row["trailing_5y_real_earnings_b"]), 1),
+        }
+        for _, row in window.iterrows()
+    ]
+
+    interp = (
+        f"Shiller CAPE proxy (SP500 / 5y trailing real corporate earnings, "
+        f"index-scaled /10): {cape_value:.1f} as of {latest['date'].strftime('%Y-%m-%d')}. "
+        f"Regime: {regime['label']}. "
+        f"This reading sits at the {full_pct_rank:.0f}-th percentile of the available "
+        f"sample ({joined['date'].min().strftime('%Y-%m-%d')} -> "
+        f"{joined['date'].max().strftime('%Y-%m-%d')}, n={len(joined)}). "
+        f"NOTE: uses a 5y (20-quarter) trailing average instead of the canonical 10y "
+        f"because FRED SP500 history only starts 2016-07 — for the canonical 10y "
+        f"Shiller series see multpl.com/shiller-pe."
+    )
+    if regime["category"] in ("modestly_overvalued", "significantly_overvalued", "extreme_overvalued"):
+        interp += (
+            " Elevated CAPE has historically been associated with below-average "
+            "forward 10-yr real returns; investors accepting the current price "
+            "should hold a higher cash/quality allocation."
+        )
+    elif regime["category"] in ("undervalued", "deep_value"):
+        interp += (
+            " Low CAPE has historically been an excellent long-term entry point "
+            "for US equities."
+        )
+
     return {
-        "error": (
-            "Shiller CAPE is disabled (FRED SP500 history only back to 2016-07; "
-            "date alignment with BEA quarterly profits was unreliable). Use "
-            "/api/macro/buffett-indicator for a longer-history US valuation metric, "
-            "or refer to multpl.com/shiller-pe for the canonical Shiller series."
+        "as_of": latest["date"].strftime("%Y-%m-%d"),
+        "latest": {
+            "cape_proxy":                  round(cape_value, 2),
+            "sp500_close":                 round(float(latest["sp500_close"]), 1),
+            "trailing_5y_real_earnings_b": round(float(latest["trailing_5y_real_earnings_b"]), 1),
+        },
+        "regime": regime,
+        "percentile_rank": round(float(full_pct_rank), 1),
+        "history_summary": {k: (round(v, 2) if isinstance(v, float) else v) for k, v in hs.items()},
+        "regime_thresholds": [
+            {"min_cape": lo, "max_cape": hi, "category": cat, "label": lab, "color": col}
+            for lo, hi, cat, lab, col in SHILLER_CAPE_THRESHOLDS
+        ],
+        "data_points":   int(len(joined)),
+        "window_points": int(len(window)),
+        "window_period": period,
+        "series": series,
+        "interpretation": interp,
+        "methodology": (
+            "Shiller CAPE proxy = SP500 quarterly close / 5y (20-quarter) trailing "
+            "inflation-adjusted corporate earnings (annualised). Inputs: FRED SP500 "
+            "(daily close, resampled to quarter-end) / FRED A053RC1Q027SBEA (Real "
+            "Corporate Profits, BEA quarterly, USD Billions). 20-quarter rolling "
+            "mean. Index-scaled by /10 so the proxy lands in the standard 10-45 "
+            "range. Uses a 5y trailing average instead of the canonical 10y "
+            "because FRED SP500 history only starts 2016-07-05; for the canonical "
+            "10y Shiller series see multpl.com/shiller-pe."
         ),
-        "status": "disabled",
+        "is_proxy":      True,
+        "proxy_reason":  "FRED SP500 history starts 2016-07-05; using 5y (20-quarter) trailing average instead of canonical 10y.",
     }
 
 
@@ -502,6 +644,13 @@ async def compute_trailing_pe(period: str = "20y") -> dict[str, Any]:
         sp500_df.set_index("date")["SP500"].resample("Q").last().dropna().reset_index()
         .rename(columns={"SP500": "sp500_close"})
     )
+
+    # Date-alignment fix (Session 37): SP500 resample("Q") yields quarter-END
+    # dates (e.g. 2016-09-30) while A053RC1Q027SBEA has quarter-START dates
+    # (e.g. 2016-10-01) — a +1 day offset that makes inner joins return 0 rows.
+    # Normalize both to quarter-start before the merge.
+    sp500_q["date"] = sp500_q["date"].dt.to_period("Q").dt.start_time
+    prof_df["date"] = pd.to_datetime(prof_df["date"]).dt.to_period("Q").dt.start_time
 
     joined = pd.merge(sp500_q, prof_df, on="date", how="inner").sort_values("date").reset_index(drop=True)
     if len(joined) < 5:

@@ -33,7 +33,7 @@ FRED_INDICATORS = {
     "2Y_YIELD": "DGS2",          # 2-Year Treasury Yield
     "UNEMPLOYMENT": "UNRATE",    # Unemployment Rate
     "NCBEILQ027S": "NCBEILQ027S",  # Nonfinancial Corporate Business Equity Asset (USD Billions) — Buffett Indicator numerator
-    "NCBINDFUNDRESEQ027S": "NCBINDFUNDRESEQ027S",  # Nonfinancial Corporate Business; Net Worth (USD Billions) — Tobin's Q denominator
+    "BOGZ1LM102090005Q": "BOGZ1LM102090005Q",  # Nonfinancial Corporate Business; Net Worth, Market Value Levels (USD Millions) — Tobin's Q denominator (replaced retired NCBINDFUNDRESEQ027S in Session 37)
     "SP500": "SP500",            # S&P 500 close (daily) — for Shiller CAPE & Trailing PE
     "A053RC1Q027SBEA": "A053RC1Q027SBEA",  # Real Corporate Profits (BEA quarterly, USD Billions) — Shiller CAPE/Trailing PE denominator
 }
