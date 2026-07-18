@@ -42,3 +42,10 @@ yarn-debug.log*
 .env
 .env.local
 .env.*.local
+
+# Regression test outputs (re-generated on every run)
+screenshots/regression_runs/
+screenshots/_cdp_smoke/
+screenshots/pixel_baselines/
+# But keep baselines.json (structural baselines ARE committed)
+!screenshots/baselines.json
