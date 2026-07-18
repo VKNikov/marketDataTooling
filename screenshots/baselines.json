@@ -1,0 +1,53 @@
+{
+  "updated_at": "2026-07-18 11:58:57",
+  "tabs": [
+    {
+      "key": "overview",
+      "label": "Overview",
+      "body_len": 23017,
+      "tolerance_pct": 20
+    },
+    {
+      "key": "compare",
+      "label": "Compare",
+      "body_len": 43897,
+      "tolerance_pct": 20
+    },
+    {
+      "key": "portfolio",
+      "label": "Portfolio",
+      "body_len": 52200,
+      "tolerance_pct": 20
+    },
+    {
+      "key": "macro",
+      "label": "Macro",
+      "body_len": 49339,
+      "tolerance_pct": 20
+    },
+    {
+      "key": "simulate",
+      "label": "Simulate",
+      "body_len": 27834,
+      "tolerance_pct": 20
+    },
+    {
+      "key": "cycles",
+      "label": "Cycles",
+      "body_len": 35168,
+      "tolerance_pct": 20
+    },
+    {
+      "key": "btc_cycles",
+      "label": "BTC Cycles",
+      "body_len": 21117,
+      "tolerance_pct": 20
+    },
+    {
+      "key": "equity_valuations",
+      "label": "Equity Valuations",
+      "body_len": 64415,
+      "tolerance_pct": 20
+    }
+  ]
+}
