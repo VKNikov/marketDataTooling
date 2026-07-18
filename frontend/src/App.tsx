@@ -266,41 +266,61 @@ function App() {
         {!loading && (
           <>
             {activeTab === 'overview' && (
-              <OverviewTab
-                metricSummary={metricSummary}
-                selectedSymbol={selectedSymbol}
-                selectedPeriod={selectedPeriod}
-              />
+              <div data-test="tab-overview">
+                <OverviewTab
+                  metricSummary={metricSummary}
+                  selectedSymbol={selectedSymbol}
+                  selectedPeriod={selectedPeriod}
+                />
+              </div>
             )}
 
             {activeTab === 'compare' && (
-              <CompareTab
-                compareData={compareData}
-                compareSymbols={compareSymbols}
-                selectedPeriod={selectedPeriod}
-              />
+              <div data-test="tab-compare">
+                <CompareTab
+                  compareData={compareData}
+                  compareSymbols={compareSymbols}
+                  selectedPeriod={selectedPeriod}
+                />
+              </div>
             )}
 
             {activeTab === 'portfolio' && (
-              <PortfolioTab
-                compareSymbols={compareSymbols}
-                selectedPeriod={selectedPeriod}
-              />
+              <div data-test="tab-portfolio">
+                <PortfolioTab
+                  compareSymbols={compareSymbols}
+                  selectedPeriod={selectedPeriod}
+                />
+              </div>
             )}
 
-            {activeTab === 'macro' && <MacroPanel />}
+            {activeTab === 'macro' && (
+              <div data-test="tab-macro">
+                <MacroPanel />
+              </div>
+            )}
 
             {activeTab === 'simulate' && (
-              <SimulateTab
-                selectedSymbol={selectedSymbol}
-                selectedPeriod={selectedPeriod}
-              />
+              <div data-test="tab-simulate">
+                <SimulateTab
+                  selectedSymbol={selectedSymbol}
+                  selectedPeriod={selectedPeriod}
+                />
+              </div>
             )}
 
-            {activeTab === 'cycles' && <CyclesTab />}
-            {activeTab === 'btc_cycles' && <BTCCyclesTab />}
+            {activeTab === 'cycles' && (
+              <div data-test="tab-cycles">
+                <CyclesTab />
+              </div>
+            )}
+            {activeTab === 'btc_cycles' && (
+              <div data-test="tab-btc-cycles">
+                <BTCCyclesTab />
+              </div>
+            )}
             {activeTab === 'equity_valuations' && (
-              <div className="space-y-4" data-test="equity-valuations-tab">
+              <div className="space-y-4" data-test="tab-equity-valuations">
                 <div className="bg-slate-800/40 border border-slate-700 rounded-lg p-4 text-sm text-slate-300">
                   <h2 className="text-lg font-semibold text-slate-100 mb-1">US Equity Market Valuations</h2>
                   <p className="text-slate-400">
