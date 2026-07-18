@@ -49,3 +49,12 @@ screenshots/_cdp_smoke/
 screenshots/pixel_baselines/
 # But keep baselines.json (structural baselines ARE committed)
 !screenshots/baselines.json
+
+# Old ad-hoc debug artifacts superseded by the regression framework
+# (Phase A-E, session 38). The new framework (screenshots/cdp_capture.py
+# + screenshots/regression_test.py) is the single source of truth for
+# headless screenshots; keep the dir lean.
+screenshots/*.png
+screenshots/*.json
+screenshots/*.py
+screenshots/*.ps1

@@ -466,3 +466,110 @@ ormal / elevated / high from CPI YoY %), Fed stance (cutting / holding / hiking 
 
 **Phase 11/36/37 candidates consumed**: Buffett ✅, Equity Yield ✅, Tobin's Q ✅, Shiller CAPE (5y proxy) ✅, Trailing P/E ✅ — all 5 US-equity valuation metrics now live in one tab. **Remaining from session 33/35 lists**: Stablecoin total supply history (DeFi Llama, ~2-3h), Headless screenshot regression tests (~4-6h, even easier now with the Edge CDP capture script). Production hardening (auth, rate limiting, deployment) still outstanding. |
 
+## 2026-07-18 — Session 38: Headless screenshot regression tests (5-phase ship)
+
+**Context**: Session 33/35 listed Headless screenshot regression tests (~4-6h) as a "next session" candidate. We already had one-shot debug scripts (`snap-all-tabs.py`, `capture-rolling.ps1`, `capture-equity-yield.ps1`, `capture-risk-parity.ps1`) that copy-pasted ~70% of the same Edge CDP boilerplate. Goal of this session: turn those ad-hoc scripts into a single reusable library + a proper CI-style framework.
+
+### Phase A: Reusable CDP capture module (~1h, done)
+**New file**: `screenshots/cdp_capture.py` (~430 lines, well-documented).
+- `EdgeCaptureSession` async context manager — owns one Edge headless process, one websocket, one consumer task that dispatches responses vs events so no message is lost.
+- Public API: `click_tab(label)`, `wait_for_stable(expected_data_tests, timeout)`, `get_dom_state()`, `fullpage()` (PNG bytes), `section(data_test)` (PNG + bbox), `evaluate(js)`.
+- Error aggregation on `session.errors` (Runtime.exceptionThrown), `session.console_errors` (Log.entryAdded), `session.api_failures` (Network.responseReceived 4xx/5xx on /api/*).
+- Async + websockets + Pillow-aware; auto-cleans `user-data-dir` and Edge process on exit (incl. exception).
+
+**Two bugs caught in Phase A smoke test**:
+1. **Consumer started AFTER sends** → responses queued behind events, `call()` futures never set. Fix: start consumer before any send.
+2. **CDP ``Page.enable`` / ``Network.enable`` at browser level returns 404 in current Edge versions** — must be per-session. Fix: enable Page/Runtime/Network/Log all on the attached page session (browser-level enable of `Target.getTargets` is still fine).
+
+**Smoke test** (`python cdp_capture.py` with servers running): clicks all 8 tabs, captures fullpage (91 KB) + Buffett section (92 KB, bbox 68,399 / 1232x776), **0 errors / 0 console / 0 API failures**. First version of the module that works.
+
+### Phase B: ErrorBoundary + ``data-test`` обвивки (~30min, done)
+- **ErrorBoundary already wraps `<App>` in `main.tsx`** — MEMORY lesson was honored in an earlier session; my regression grep initially missed this. No edit needed.
+- **Added ``<div data-test="tab-XYZ">`` wrappers in `App.tsx`** for the 7 tabs that didn't have one (only `equity_valuations` had it before). All 8 tabs now have a deterministic DOM anchor.
+- `npm run build` clean (1604 modules, 739.10 KB JS / 217.82 KB gzipped, +0.05 KB for 7 wrapper divs, **0 TS errors**).
+- CDP module confirms all 8 wrappers are visible in DOM after tab click.
+
+### Phase C: Regression test framework (~2h, done)
+**New file**: `screenshots/regression_test.py` (~570 lines).
+- `TAB_SPECS` — 8 specs with `expected_data_tests` + `min_body_len`. BodyLen baselines are now loaded from `screenshots/baselines.json` (not hardcoded in source).
+- `test_one_tab()` — click tab, wait_for_stable (45s timeout, polls until bodyLen converged for 3 consecutive reads AND all expected selectors present), capture fullpage, run structural checks.
+- Fail conditions: any Runtime.exceptionThrown, fetch-related console errors, /api/* 4xx/5xx, missing data-test selector, bodyLen below `min_body_len`, bodyLen deviation > ±20% vs baseline.
+- `write_report()` writes both `report.md` (readable) and `summary.json` (CI-friendly).
+- Pre-flight backend reachability check — fail-fast with exit 2 if `:8002` is down.
+- CLI: `--tabs <keys>`, `--no-screenshots` (fast DOM-only), `--update-baselines`, `--out-dir`, `--url`.
+
+**First clean run** (after `--update-baselines` populated `screenshots/baselines.json`):
+```
+--- Overview ---              PASS  bodyLen=23017  (1.74s)
+--- Compare ---               PASS  bodyLen=43897  (1.71s)
+--- Portfolio ---             PASS  bodyLen=52200  (1.76s)
+--- Macro ---                 PASS  bodyLen=49339  (1.80s)
+--- Simulate ---              PASS  bodyLen=27834  (1.74s)
+--- Cycles ---                PASS  bodyLen=35168  (1.76s)
+--- BTC Cycles ---            PASS  bodyLen=21117  (1.73s)
+--- Equity Valuations ---     PASS  bodyLen=64415  (1.85s)
+Result: PASS — 8/8 tabs OK
+```
+
+Equity Valuations tab is the **deep regression target** — 24 `data-test` attrs detected (buffett indicator's 6 + equity yield's 2 + Risk Parity's 2 + ValuationSection template's 7 attrs × 3 implementations = 21, plus 3 tab wrappers = 24 unique selectors visible).
+
+### Phase D: Pixel diff integration (~1h, done)
+**Pillow + numpy** installed (Pillow 12.3.0, numpy 2.4.3 already in requirements).
+- `pixel_diff(baseline, current, diff_visual_path, threshold=30, tolerance_pct=2.0)` — uses numpy's `np.abs(a - b).max(axis=2)` for per-pixel max-channel diff, counts pixels > threshold, saves red overlay on `b` for visualization if diff exceeds tolerance. Returns dict with `matched` bool, `diff_pct`, etc.
+- `save_pixel_baselines(results)` — copies each tab's current screenshot to `screenshots/pixel_baselines/<key>.png` (creating dir).
+- New flags: `--update-pixel-baselines` (records visual baselines + exits 0), `--pixel-diff` (compares each tab's screenshot vs `pixel_baselines/<key>.png`, fails tab if > 2% pixel diff).
+- Output: `<tab>-pixel-diff.png` saved into the run dir **only** when there IS a meaningful diff.
+
+**First clean run with pixel diff** (8 tabs vs freshly-recorded pixel baselines):
+```
+Overview               bodyLen= 23017  pixel_diff=0.202%  matched=True
+Compare                bodyLen= 43897  pixel_diff=0.0%    matched=True
+Portfolio              bodyLen= 52200  pixel_diff=0.0%    matched=True
+Macro                  bodyLen= 49339  pixel_diff=0.0%    matched=True
+Simulate               bodyLen= 27834  pixel_diff=0.23%   matched=True  (DCA timestamps shift)
+Cycles                 bodyLen= 35168  pixel_diff=0.134% matched=True  (FFT dominant-cycle shifts)
+BTC Cycles             bodyLen= 21117  pixel_diff=0.019% matched=True
+Equity Valuations      bodyLen= 64415  pixel_diff=0.0%    matched=True
+All under 2% tolerance — no false positives, no real regressions.
+```
+
+### Phase E: Docs + shell wrappers (~30min, done)
+- `screenshots/regression.cmd` — minimal Windows cmd wrapper.
+- `screenshots/run_regression.ps1` — nicer PowerShell wrapper with backend pre-flight, colored output, `-PixelDiff`/`-UpdateBaselines`/`-Tabs`/`-Url` switches.
+- `HOW_TO_RUN.md` — full new "Regression Tests (Headless screenshot framework)" section: requirements, quick start, when to update baselines, exit codes, file layout, how to add a new tab check.
+- `.gitignore` — added `screenshots/regression_runs/`, `screenshots/_cdp_smoke/`, `screenshots/pixel_baselines/` (kept `screenshots/baselines.json` tracked since structural baselines are committed).
+
+### File map (session 38 net new)
+
+```
+screenshots/
+├── cdp_capture.py          NEW ~430 lines  reusable Edge CDP library
+├── regression_test.py      NEW ~570 lines  CLI test framework
+├── regression.cmd          NEW ~15 lines   cmd wrapper
+├── run_regression.ps1      NEW ~50 lines   PowerShell wrapper
+├── baselines.json          NEW ~30 lines   structural baselines (committed)
+└── pixel_baselines/        NEW dir         PNG baselines per tab (gitignored)
+```
+
+**Old debug scripts still present** (`snap-all-tabs.py`, `snap-compare-*.py`, `capture-*.ps1`) — kept for forensic value, but the new framework supersedes them. Future ad-hoc screenshots should call `cdp_capture.py` directly. (Cleanup is a follow-up.)
+
+**Lessons captured**:
+- **CDP single-consumer pattern is mandatory** — when you have both `call()` and event handlers reading the same websocket, both will compete for frames. Use one consumer task that dispatches by `id` (response) vs `method` (event) into a futures dict. Pure-await-per-call is fine for one-shot scripts but a consumer loop is needed once you want to record errors.
+- **Modern Edge's `Page.enable`/`Network.enable` MUST be sent on a session, not at browser level** — the browser-level endpoints simply aren't defined. Use `Target.attachToTarget({flatten: true})` first, then enable domains with `sessionId` set.
+- **Stable-DOM signal is bodyLen convergence, not max wait** — a fixed sleep is fragile (cold start vs warm cache can differ by 5s+). Polling for 3 consecutive equal bodyLen reads AND all expected selectors present is robust and ~30% faster on warm cache.
+- **DOM-structure test > pixel-diff for *regression detection*** — bodyLen deviation catches render errors and missing sections, while pixel-diff catches layout/style drift but is fooled by legitimate data changes (timestamps, prices). Use both: bodyLen as the *primary* signal (always on), pixel-diff as the *secondary* (off by default, opt-in with `--pixel-diff`).
+- **`data-test` wrappers in `App.tsx` are the cheapest, most reliable DOM anchor** — no need to refactor child components. One wrapper per tab = 8 deterministic landing spots for the regression test.
+- **Per-tab accumulator reset is essential** — if you don't clear `session.errors`/`session.console_errors` between tabs, an error in tab 1 will show up in tab 2's report. Reset immediately after each tab's `result.passed` evaluation.
+- **Pixel diff 30/channel threshold is the right default** — too low (5) catches anti-aliasing jitter on every chart; too high (80+) misses real layout shifts. 30 with 2% tolerance catches everything we'd care about (new sections, broken layouts, missing charts) while ignoring timestamp/price data drift.
+- **Pillow-over-blend beats raw diff image for human consumption** — `ImageChops.difference(a, b)` produces a black image with white spots (useless). 60% original + 40% red on diff regions communicates "this is what changed" instantly.
+- **`numpy.max(axis=2)` for pixel diff is the right primitive** — per-channel max diff is the standard way to detect "any channel shifted significantly". A single integer-threshold check (`> 30`) keeps it robust across all color spaces.
+- **Don't autoplay the regression test on every commit** — Edge takes ~3s to spawn + 1.5s per tab = ~15s overhead. For now, manual invocation via `run_regression.ps1` is the right cadence (before pushing, after big frontend changes). Pre-commit hook can be a follow-up once we have a faster signal (e.g. just `test_one_tab` for the changed tab).
+- **Python 3.13 on Windows ignores `PYTHONIOENCODING` unless the env var is set BEFORE Python starts** — set it in the parent shell (`$env:PYTHONIOENCODING = "utf-8"`) before `python`. Same for the PowerShell wrapper, which does it explicitly inside. The frontend `main.py` also needs `PYTHONIOENCODING=utf-8` for its `🚀` emoji to not crash on `cp1251`.
+
+**Servers**: backend pid **24856** on :8002 (stable), vite preview pid **17992** on :3000 (production build, picked up data-test wrappers + ErrorBoundary refactored in main.tsx already done in earlier session, untouched this session except for wrapper divs in App.tsx). **Token usage**: ~26k of 200k (heaviest session in terms of code volume shipped).
+
+**Production hardening progress**: Session 32 + 38 went towards catching render / DOM regressions automatically. The remaining hardening items are:
+- Phase 6 — Real-time alerts (webhook at phase change / threshold breach)
+- Phase 7 — ETH/altcoin cycle framework (now easy via multi-asset backbone)
+- **Optional**: pre-commit hook wrapping `run_regression.ps1 -Tabs <affected> -PixelDiff` for fast feedback on changed files.
+

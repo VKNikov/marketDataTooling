@@ -284,3 +284,96 @@ crypto-risk-dashboard/
 | DevTools в браузъра | `F12` |
 | Refresh страница | `F5` или `Ctrl + R` |
 | Hard refresh | `Ctrl + Shift + R` |
+
+---
+
+## 🧪 Regression Tests (Headless screenshot framework)
+
+Автоматични screenshot/diff проверки на всички 8 таба. Стартира Edge headless, минава през всеки таб и валидира:
+- DOM структура (`data-test` селекторите присъстват)
+- `bodyLen` допустимо отклонение от baseline (±20%)
+- 0 Runtime exceptions / unhandled rejections
+- 0 /api/* 4xx/5xx отговори
+- (опционално) Pixel diff vs `pixel_baselines/<tab>.png` (default tolerance 2%)
+
+### Изисквания
+
+- Edge browser (`C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`)
+- Pillow + numpy: `pip install Pillow numpy` (numpy вече е в `requirements.txt`)
+- Backend + frontend стартирани (виж по-горе)
+
+### Бърз старт
+
+**С PowerShell wrapper-а:**
+```powershell
+cd C:\Users\Vassil\.openclaw\workspace\projects\crypto-risk-dashboard
+.\screenshots\run_regression.ps1                 # quick DOM-only run
+.\screenshots\run_regression.ps1 -PixelDiff        # full pixel diff
+.\screenshots\run_regression.ps1 -Tabs overview,macro  # specific tabs
+```
+
+**С cmd wrapper-а:**
+```cmd
+cd C:\Users\Vassil\.openclaw\workspace\projects\crypto-risk-dashboard
+screenshots\regression                          REM quick DOM
+screenshots\regression pixel-diff               REM full pixel diff
+screenshots\regression update                   REM record bodyLen baselines
+screenshots\regression update-pixel             REM record pixel baselines
+```
+
+**Директно с Python:**
+```powershell
+python screenshots\regression_test.py                       # quick DOM run
+python screenshots\regression_test.py --pixel-diff         # full pixel diff
+python screenshots\regression_test.py --no-screenshots     # DOM-only, fastest
+python screenshots\regression_test.py --tabs equity_valuations btc_cycles
+python screenshots\regression_test.py --update-baselines
+python screenshots\regression_test.py --update-pixel-baselines
+python screenshots\regression_test.py --no-screenshots --tabs overview macro
+```
+
+### Кога да update-вам baselines
+
+- **След като си сигурен, че новата версия е правилната** (нова секция, нов таб, промяна в layout-а) — `update-pixel-baselines` записва нови PNG-та; `update-baselines` записва нови `bodyLen` стойности.
+- **НИКОГА** без да си прегледал визуално screenshot-ите — pixel diff може да скрие реални проблеми.
+
+### Какво се генерира
+
+Всяко стартиране прави `screenshots/regression_runs/<ts>/` с:
+- `<tab>.png` — full-page screenshot на таба
+- `report.md` — markdown доклад с per-tab резултати
+- `summary.json` — machine-readable за CI интеграция
+- (при `--pixel-diff` с failure) `<tab>-pixel-diff.png` — red overlay върху разликите
+
+### Изходни кодове
+
+| Код | Значение |
+|-----|----------|
+| 0   | Всички табове PASS |
+| 1   | Поне един таб FAIL (render грешка, missing selector, pixel diff над tolerance, etc.) |
+| 2   | Backend не е достъпен или Edge не успя да стартира |
+
+### Архитектура
+
+```
+screenshots/
+├── cdp_capture.py          # reusable Edge CDP library (Phase A)
+├── regression_test.py      # CLI test framework (Phase C+D)
+├── regression.cmd          # cmd wrapper
+├── run_regression.ps1      # PowerShell wrapper
+├── baselines.json          # structural baselines (bodyLen per tab) — TRACKED
+├── pixel_baselines/        # PNG screenshots per tab — IGNORED (re-generated)
+└── regression_runs/        # per-run output dir — IGNORED
+```
+
+### Добавяне на нова проверка
+
+При добавяне на нов таб, добави ред в `TAB_SPECS` в `regression_test.py`:
+```python
+TabSpec("my_new_tab", "My New Tab",
+        expected_data_tests=("tab-my-new-tab", "my-section"),
+        min_body_len=8000,
+),
+```
+и обвий root-а на таба с `<div data-test="tab-my-new-tab">` в `App.tsx`.
+След това `python screenshots/regression_test.py --update-baselines --update-pixel-baselines`.
