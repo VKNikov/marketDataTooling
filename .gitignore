@@ -60,3 +60,15 @@ screenshots/*.py
 screenshots/*.ps1
 screenshots/*.json
 !screenshots/baselines.json
+
+# Internal project docs — kept in the local working tree but not in
+# the public GitHub repo. These are working-session scaffolding for
+# the maintainer (Vassil) and his AI coding agent; they don't belong
+# in a public project README. To bring any of these back into the
+# public repo, `git add -f` and explain why in the commit message.
+AGENTS.md
+ARCHITECTURE.md
+PROGRESS.md
+STATUS.md
+STYLEGUIDE.md
+SPEC.md
